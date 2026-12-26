@@ -1,4 +1,5 @@
 """Native iOS production signing and App Store Connect upload contract (no secrets, no runner)."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +16,25 @@ SHA = 'a' * 40
 
 
 class NativeIOSToolchainTest(unittest.TestCase):
+    def test_smoke_prefers_current_standard_iphone_over_last_runtime(self):
+        devices = {
+            'com.apple.CoreSimulator.SimRuntime.iOS-27-2': [
+                {'name': 'iPhone 17e', 'isAvailable': True, 'udid': 'primary'},
+                {'name': 'iPhone 18 Pro', 'isAvailable': True, 'udid': 'alternate'},
+            ],
+            'com.apple.CoreSimulator.SimRuntime.iOS-27-1': [
+                {'name': 'iPhone Duo', 'isAvailable': True, 'udid': 'older'},
+            ],
+        }
+        for path in sorted(WORKFLOW.parent.glob('public-farm-native-ios*.yml')):
+            with self.subTest(workflow=path.name):
+                job, = yaml.safe_load(path.read_text(encoding='utf-8'))['jobs'].values()
+                step = next(s['run'] for s in job['steps'] if 'simctl list devices available' in s.get('run', ''))
+                code = step.split("simctl list devices available --json | python3 -c '")[1].split("')")[0]
+                result = subprocess.run([sys.executable, '-c', code], text=True, capture_output=True,
+                                        input=json.dumps({'devices': devices}), check=True)
+                self.assertEqual('primary\tiPhone 17e\t27.2', result.stdout.strip())
+
     @unittest.skipUnless(BASH, 'bash is required to exercise Xcode selection')
     def test_workflows_select_only_the_checked_out_xcode_pin(self):
         for path in sorted(WORKFLOW.parent.glob('public-farm-native-ios*.yml')):

@@ -147,13 +147,19 @@ jobs:
           candidates = [
               (runtime, device)
               for runtime, runtime_devices in devices.items()
-              if "iOS" in runtime
+              if "iOS-" in runtime
               for device in runtime_devices
               if device.get("isAvailable") and device.get("name", "").startswith("iPhone")
           ]
           if not candidates:
               raise SystemExit("no available iPhone simulator is installed")
-          runtime, device = candidates[-1]
+          # simctl order is unspecified. Prefer the current compact 60 Hz phone.
+          def rank(pair):
+              runtime, device = pair
+              version = tuple(map(int, runtime.rsplit("iOS-", 1)[-1].split("-")))
+              return (version, device["name"] == "iPhone 17e", device["name"] == "iPhone 16e", device["name"])
+
+          runtime, device = max(candidates, key=rank)
           os_version = runtime.rsplit("iOS-", 1)[-1].replace("-", ".")
           print(device["udid"], device["name"], os_version, sep="\t")
           ')"
