@@ -14,6 +14,41 @@ BASH = os.environ.get('NJD_TEST_BASH', shutil.which('bash'))
 SHA = 'a' * 40
 
 
+class NativeIOSToolchainTest(unittest.TestCase):
+    @unittest.skipUnless(BASH, 'bash is required to exercise Xcode selection')
+    def test_workflows_select_only_the_checked_out_xcode_pin(self):
+        for path in sorted(WORKFLOW.parent.glob('public-farm-native-ios*.yml')):
+            with self.subTest(workflow=path.name), tempfile.TemporaryDirectory() as temp:
+                workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
+                # PyYAML loads the unquoted 'on' key as True.
+                legacy = workflow[True]['workflow_dispatch']['inputs']['legacy_xcode26']
+                self.assertEqual(legacy['type'], 'boolean')
+                self.assertIs(legacy['default'], False)
+                job, = workflow['jobs'].values()
+                self.assertEqual(job['runs-on'], "${{ inputs.legacy_xcode26 && 'macos-26' || 'xcode-27' }}")
+                selection = next(s for s in job['steps'] if s.get('name') == 'Select pinned Xcode')
+                scripts = Path(temp) / 'ios/scripts'
+                scripts.mkdir(parents=True)
+                verifier = scripts / 'verify-xcode-installation.sh'
+                verifier.write_text('#!/bin/sh\necho verified\n', encoding='utf-8')
+                verifier.chmod(0o755)
+                stubs = 'sudo() { echo "$*"; }; brew() { :; }; defaults() { :; }\n'
+                for version in ('27.2', '26.6', '../../invalid', '$(touch injected)'):
+                    (scripts.parent / 'toolchain.env').write_text(f'XCODE_VERSION={version}\n', encoding='utf-8')
+                    result = subprocess.run([BASH, '-c', stubs + selection['run']], cwd=temp,
+                                            capture_output=True, text=True)
+                    if version in ('27.2', '26.6'):
+                        self.assertEqual(0, result.returncode, result.stderr)
+                        self.assertEqual(result.stdout.splitlines(), [
+                            f'xcode-select --switch /Applications/Xcode_{version}.app/Contents/Developer',
+                            'verified',
+                        ])
+                    else:
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertEqual('', result.stdout)
+                        self.assertFalse((Path(temp) / 'injected').exists())
+
+
 class NativeIOSReleaseWorkflowTest(unittest.TestCase):
     def setUp(self):
         self.text = WORKFLOW.read_text(encoding='utf-8')

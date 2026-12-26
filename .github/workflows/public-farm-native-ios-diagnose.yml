@@ -15,6 +15,10 @@ run-name: Native iOS diagnose ${{ inputs.lanes }} from ${{ inputs.ref }}
 on:
   workflow_dispatch:
     inputs:
+      legacy_xcode26:
+        description: Use the macOS 26 runner for historical revisions pinned to Xcode 26
+        type: boolean
+        default: false
       ref:
         description: ninjadeals-main branch or commit to diagnose
         required: true
@@ -44,7 +48,7 @@ env:
 jobs:
   diagnose:
     name: diagnose (${{ matrix.lane }})
-    runs-on: macos-26
+    runs-on: ${{ inputs.legacy_xcode26 && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
@@ -93,7 +97,13 @@ jobs:
       - name: Select pinned Xcode
         run: |
           set -euo pipefail
-          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          # Read the pin as data before invoking sudo.
+          version="$(sed -n 's/^XCODE_VERSION=//p' ios/toolchain.env)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Invalid Xcode version pin" >&2
+            exit 1
+          fi
+          sudo xcode-select --switch "/Applications/Xcode_${version}.app/Contents/Developer"
           brew list ripgrep >/dev/null 2>&1 || brew install ripgrep >/dev/null
           ios/scripts/verify-xcode-installation.sh
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES

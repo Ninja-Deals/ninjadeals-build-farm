@@ -6,6 +6,10 @@ on:
     types: [trigger-native-ios-build]
   workflow_dispatch:
     inputs:
+      legacy_xcode26:
+        description: Use the macOS 26 runner for historical revisions pinned to Xcode 26
+        type: boolean
+        default: false
       ref:
         description: ninjadeals-main ref to build
         required: false
@@ -42,7 +46,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.legacy_xcode26 && 'macos-26' || 'xcode-27' }}
     # Static gate (serial package suite) ~13 min, archive ~14 min and the Smoke
     # build + test 14-33 min no longer fit the former 60-minute budget.
     timeout-minutes: 120
@@ -188,7 +192,13 @@ jobs:
 
       - name: Select pinned Xcode
         run: |
-          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          set -euo pipefail
+          version="$(sed -n 's/^XCODE_VERSION=//p' ios/toolchain.env)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Invalid Xcode version pin" >&2
+            exit 1
+          fi
+          sudo xcode-select --switch "/Applications/Xcode_${version}.app/Contents/Developer"
           brew list ripgrep >/dev/null 2>&1 || brew install ripgrep
           ios/scripts/verify-xcode-installation.sh
 
@@ -497,7 +507,7 @@ jobs:
             echo '| Profile | ${{ steps.inputs.outputs.profile }} |'
             echo '| Ref | ${{ steps.inputs.outputs.ref }} |'
             echo '| Revision | ${{ steps.source.outputs.sha }} |'
-            echo '| Xcode | 26.6 (17F113) |'
+            echo "| Xcode | $(xcodebuild -version | tr '\n' ' ') |"
             echo '| Artifact | ninjadeals-native-ios-${{ steps.inputs.outputs.profile }}-${{ github.run_number }} |'
             echo '| App Store Connect upload | ${{ steps.inputs.outputs.upload == 'true' && steps.app_store_connect.outcome || 'not requested' }} |'
           } >> "$GITHUB_STEP_SUMMARY"
