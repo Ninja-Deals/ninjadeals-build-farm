@@ -154,13 +154,16 @@ jobs:
           if not candidates:
               raise SystemExit("no available iPhone simulator is installed")
           # simctl order is unspecified. Prefer the current compact 60 Hz phone.
+          def os_parts(runtime):
+              return runtime.rsplit("iOS-", 1)[-1].split("-")[:2]
+
           def rank(pair):
               runtime, device = pair
-              version = tuple(map(int, runtime.rsplit("iOS-", 1)[-1].split("-")))
+              version = tuple(map(int, os_parts(runtime)))
               return (version, device["name"] == "iPhone 17e", device["name"] == "iPhone 16e", device["name"])
 
           runtime, device = max(candidates, key=rank)
-          os_version = runtime.rsplit("iOS-", 1)[-1].replace("-", ".")
+          os_version = ".".join(os_parts(runtime))
           print(device["udid"], device["name"], os_version, sep="\t")
           ')"
           IFS=$'\t' read -r device_id device_name device_os <<< "$device_record"

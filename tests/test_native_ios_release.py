@@ -22,6 +22,9 @@ class NativeIOSToolchainTest(unittest.TestCase):
                 {'name': 'iPhone 17e', 'isAvailable': True, 'udid': 'primary'},
                 {'name': 'iPhone 18 Pro', 'isAvailable': True, 'udid': 'alternate'},
             ],
+            'com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-1': [
+                {'name': 'iPhone Duo', 'isAvailable': True, 'udid': 'variant'},
+            ],
             'com.apple.CoreSimulator.SimRuntime.iOS-27-1': [
                 {'name': 'iPhone Duo', 'isAvailable': True, 'udid': 'older'},
             ],
